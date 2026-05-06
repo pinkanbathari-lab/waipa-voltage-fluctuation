@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Voltage Fluctuation — Waipā Solar Farm</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap');
+  *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
+  :root{
+    --navy:#0A2342;--yellow:#F5C518;--yellow2:#EF9F27;
+    --blue:#185FA5;--blue2:#378ADD;--green:#1D9E75;--green2:#E1F5EE;
+    --red:#E24B4A;--red2:#FCEBEB;--orange:#D85A30;
+    --gray:#5F5E5A;--gray2:#D3D1C7;--bg:#F4F7FB;--white:#FFFFFF;
+  }
+  body{font-family:'IBM Plex Sans',sans-serif;background:var(--bg);color:var(--navy);min-height:100vh;display:flex;flex-direction:column;}
+
+  header{background:var(--navy);padding:16px 36px;display:flex;align-items:center;gap:16px;}
+  .hbadge{background:var(--yellow);color:var(--navy);font-size:11px;font-weight:700;letter-spacing:0.08em;padding:3px 10px;border-radius:3px;}
+  header h1{font-size:17px;font-weight:500;color:#fff;}
+  header span{font-size:12px;color:#8090A8;margin-left:auto;font-family:'IBM Plex Mono',monospace;}
+
+  main{flex:1;display:grid;grid-template-columns:1fr 300px;gap:24px;padding:28px 36px;max-width:1280px;margin:0 auto;width:100%;}
+
+  /* CHART PANEL */
+  .chart-panel{background:var(--white);border-radius:12px;border:1px solid var(--gray2);padding:28px;display:flex;flex-direction:column;gap:20px;}
+  .panel-label{font-size:11px;font-weight:700;letter-spacing:0.1em;color:var(--gray);text-transform:uppercase;}
+
+  /* SKY / CLOUD SCENE */
+  .sky-scene{height:100px;background:linear-gradient(to bottom,#C8DFF5,#E8F4FF);border-radius:10px;position:relative;overflow:hidden;}
+  .sun{position:absolute;width:44px;height:44px;background:#F5C518;border-radius:50%;top:18px;left:60px;box-shadow:0 0 0 8px rgba(245,197,24,0.2);}
+  .cloud{position:absolute;top:12px;background:#fff;border-radius:30px;opacity:0.92;}
+  .cloud::before,.cloud::after{content:'';position:absolute;background:#fff;border-radius:50%;}
+  #cloud1{width:100px;height:36px;transition:left 0.05s linear;}
+  #cloud1::before{width:52px;height:52px;top:-24px;left:14px;}
+  #cloud1::after{width:36px;height:36px;top:-16px;left:52px;}
+  #cloud2{width:70px;height:26px;top:30px;transition:left 0.05s linear;opacity:0.6;}
+  #cloud2::before{width:36px;height:36px;top:-16px;left:10px;}
+  #cloud2::after{width:26px;height:26px;top:-12px;left:36px;}
+  .sun-cover{position:absolute;top:0;left:0;right:0;bottom:0;background:rgba(100,120,150,0.45);opacity:0;transition:opacity 0.3s;border-radius:10px;}
+  .panels-row{position:absolute;bottom:8px;left:20px;display:flex;gap:6px;}
+  .panel-icon{width:28px;height:18px;background:#1a3a5c;border-radius:2px;position:relative;}
+  .panel-icon::after{content:'';position:absolute;top:50%;left:0;right:0;height:1px;background:#2a5a8c;}
+  .panel-icon.dimmed{background:#3a5a7c;opacity:0.5;}
+
+  /* CHART */
+  .chart-wrap{position:relative;}
+  canvas#chart{width:100%;height:220px;display:block;}
+  .chart-legend{display:flex;gap:20px;flex-wrap:wrap;}
+  .leg-item{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--gray);}
+  .leg-dot{width:24px;height:3px;border-radius:2px;}
+
+  /* STATUS row */
+  .status-row{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;}
+  .stat-card{background:var(--bg);border-radius:8px;padding:12px 16px;}
+  .stat-label{font-size:11px;color:var(--gray);margin-bottom:4px;}
+  .stat-val{font-family:'IBM Plex Mono',monospace;font-size:20px;font-weight:500;color:var(--navy);transition:color 0.3s;}
+  .stat-val.warn{color:var(--red);}
+  .stat-val.ok{color:var(--green);}
+
+  /* RAMP VIOLATION BANNER */
+  .violation-banner{padding:10px 16px;border-radius:8px;font-size:13px;font-weight:500;display:flex;align-items:center;gap:10px;min-height:44px;transition:background 0.3s,color 0.3s;}
+  .violation-banner.ok{background:var(--green2);color:#085041;}
+  .violation-banner.warn{background:var(--red2);color:#791F1F;}
+  @keyframes blink{0%,100%{opacity:1}50%{opacity:0.3}}
+  .blink-dot{width:9px;height:9px;border-radius:50%;flex-shrink:0;}
+  .blink-dot.ok{background:var(--green);}
+  .blink-dot.warn{background:var(--red);animation:blink 0.7s step-end infinite;}
+
+  /* CONTROL PANEL */
+  .ctrl-panel{display:flex;flex-direction:column;gap:16px;}
+  .ctrl-card{background:var(--white);border-radius:12px;border:1px solid var(--gray2);padding:20px;transition:border-color 0.3s;}
+  .ctrl-card.active{border-color:var(--green);}
+  .ctrl-title{font-size:13px;font-weight:600;color:var(--navy);margin-bottom:4px;}
+  .ctrl-sub{font-size:12px;color:var(--gray);line-height:1.5;margin-bottom:14px;}
+
+  input[type=range]{width:100%;-webkit-appearance:none;appearance:none;height:4px;border-radius:2px;background:var(--gray2);outline:none;cursor:pointer;margin:4px 0;}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;border-radius:50%;background:var(--navy);cursor:pointer;border:2px solid #fff;box-shadow:0 0 0 2px var(--navy);}
+  .slider-row{display:flex;align-items:center;gap:10px;margin-top:8px;}
+  .slider-row label{font-size:12px;color:var(--gray);white-space:nowrap;min-width:72px;}
+  .slider-val{font-family:'IBM Plex Mono',monospace;font-size:13px;font-weight:500;min-width:52px;text-align:right;color:var(--navy);}
+
+  .toggle-btn{width:100%;padding:9px 14px;border-radius:8px;border:1.5px solid var(--gray2);background:var(--white);font-family:'IBM Plex Sans',sans-serif;font-size:13px;font-weight:500;color:var(--navy);cursor:pointer;transition:all 0.2s;display:flex;align-items:center;justify-content:space-between;margin-top:10px;}
+  .toggle-btn:hover{background:var(--bg);}
+  .toggle-btn.on{background:var(--green2);border-color:var(--green);color:#085041;}
+  .toggle-pill{font-size:11px;font-weight:700;padding:2px 8px;border-radius:20px;background:var(--gray2);color:var(--gray);transition:all 0.2s;}
+  .toggle-btn.on .toggle-pill{background:var(--green);color:#fff;}
+
+  .explainer{background:var(--navy);border-radius:12px;padding:20px;}
+  .explainer-title{font-size:11px;font-weight:700;letter-spacing:0.08em;color:var(--yellow);text-transform:uppercase;margin-bottom:12px;}
+  .exp-item{display:flex;gap:10px;margin-bottom:10px;font-size:12px;line-height:1.55;color:#C8D8EC;}
+  .exp-dot{width:6px;height:6px;border-radius:50%;background:var(--yellow);flex-shrink:0;margin-top:4px;}
+
+  footer{padding:14px 36px;background:var(--navy);font-size:12px;color:#5A7090;font-family:'IBM Plex Mono',monospace;display:flex;justify-content:space-between;}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="hbadge">INTEGRATION ISSUES</div>
+  <h1>Voltage Fluctuation — Waipā Solar Farm</h1>
+  <span>Part B — NZ Power Systems Engineering</span>
+</header>
+
+<main>
+  <!-- LEFT: Chart panel -->
+  <div class="chart-panel">
+    <div class="panel-label">Simulation — Cloud transient &amp; BESS response</div>
+
+    <!-- Sky scene -->
+    <div class="sky-scene" id="sky">
+      <div class="sun" id="sun"></div>
+      <div class="sun-cover" id="sun-cover"></div>
+      <div id="cloud1" class="cloud" style="left:-120px;"></div>
+      <div id="cloud2" class="cloud" style="left:-200px;"></div>
+      <div class="panels-row" id="panels-row">
+        <div class="panel-icon" id="p1"></div>
+        <div class="panel-icon" id="p2"></div>
+        <div class="panel-icon" id="p3"></div>
+        <div class="panel-icon" id="p4"></div>
+        <div class="panel-icon" id="p5"></div>
+        <div class="panel-icon" id="p6"></div>
+      </div>
+    </div>
+
+    <!-- Status row -->
+    <div class="status-row">
+      <div class="stat-card">
+        <div class="stat-label">Solar output</div>
+        <div class="stat-val" id="stat-solar">33.0 MW</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">BESS response</div>
+        <div class="stat-val" id="stat-bess">0.0 MW</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Net to grid</div>
+        <div class="stat-val" id="stat-net">33.0 MW</div>
+      </div>
+    </div>
+
+    <!-- Violation banner -->
+    <div class="violation-banner ok" id="violation-banner">
+      <div class="blink-dot ok" id="violation-dot"></div>
+      <span id="violation-text">Ramp rate within WEL limit — grid stable</span>
+    </div>
+
+    <!-- Chart -->
+    <div class="chart-wrap">
+      <canvas id="chart"></canvas>
+    </div>
+
+    <!-- Legend -->
+    <div class="chart-legend">
+      <div class="leg-item"><div class="leg-dot" style="background:#EF9F27;"></div>Solar output (MW)</div>
+      <div class="leg-item"><div class="leg-dot" style="background:#1D9E75;"></div>BESS response (MW)</div>
+      <div class="leg-item"><div class="leg-dot" style="background:#185FA5;stroke-dasharray:4;border-top:2px dashed #185FA5;height:0;"></div>Net to grid (MW)</div>
+      <div class="leg-item"><div class="leg-dot" style="background:#E24B4A;border-top:2px dashed #E24B4A;height:0;"></div>WEL ramp-rate limit</div>
+    </div>
+  </div>
+
+  <!-- RIGHT: Controls -->
+  <div class="ctrl-panel">
+
+    <!-- Cloud speed -->
+    <div class="ctrl-card">
+      <div class="ctrl-title">Cloud transient speed</div>
+      <div class="ctrl-sub">How fast clouds pass over the farm. Faster clouds = steeper MW ramp = higher risk of exceeding WEL limit.</div>
+      <div class="slider-row">
+        <label>Cloud speed</label>
+        <input type="range" id="cloud-speed" min="1" max="5" value="2" step="1"/>
+        <span class="slider-val" id="cloud-speed-val">medium</span>
+      </div>
+    </div>
+
+    <!-- Ramp-rate limit -->
+    <div class="ctrl-card">
+      <div class="ctrl-title">WEL ramp-rate limit</div>
+      <div class="ctrl-sub">Maximum MW/min change allowed by WEL Networks' Voltage Management Plan. Lower = stricter.</div>
+      <div class="slider-row">
+        <label>Limit</label>
+        <input type="range" id="ramp-limit" min="2" max="15" value="8" step="1"/>
+        <span class="slider-val" id="ramp-limit-val">8 MW/min</span>
+      </div>
+    </div>
+
+    <!-- BESS toggle -->
+    <div class="ctrl-card" id="bess-card">
+      <div class="ctrl-title">BESS response</div>
+      <div class="ctrl-sub">Battery Energy Storage System absorbs rapid ramps in under 30 seconds, smoothing the net output to grid.</div>
+      <button class="toggle-btn" id="bess-btn" onclick="toggleBESS()">
+        <span>BESS active</span>
+        <span class="toggle-pill" id="bess-pill">OFF</span>
+      </button>
+      <div style="margin-top:10px;font-size:12px;color:var(--gray);">Response time: &lt;30 s  |  Capacity: up to 20 MW</div>
+    </div>
+
+    <!-- Tracker toggle -->
+    <div class="ctrl-card">
+      <div class="ctrl-title">Single-axis tracker</div>
+      <div class="ctrl-sub">Tracker smooths gradual output changes by optimising panel angle — but cannot prevent cloud transients.</div>
+      <button class="toggle-btn" id="tracker-btn" onclick="toggleTracker()">
+        <span>Tracker active</span>
+        <span class="toggle-pill" id="tracker-pill">ON</span>
+      </button>
+    </div>
+
+    <!-- Explainer -->
+    <div class="explainer">
+      <div class="explainer-title">Why this matters</div>
+      <div class="exp-item"><div class="exp-dot"></div><span>Cloud transients cause MW-scale ramp events in seconds</span></div>
+      <div class="exp-item"><div class="exp-dot"></div><span>WEL's Voltage Management Plan sets strict ramp-rate limits</span></div>
+      <div class="exp-item"><div class="exp-dot"></div><span>BESS &lt;30 s response is the primary mitigation</span></div>
+      <div class="exp-item"><div class="exp-dot"></div><span>Exceeding limits can trigger relay disconnects across feeder</span></div>
+    </div>
+
+  </div>
+</main>
+
+<footer>
+  <span>Waipā Solar Farm — Voltage Fluctuation &amp; BESS Response / Part B — NZ Power Systems</span>
+  <span>Lodestone Energy | WEL Networks | Te Awamutu, Waikato</span>
+</footer>
+
+<script>
+const MAXPTS = 80;
+const solarData = [], bessData = [], netData = [];
+let t = 0;
+let bessOn = false, trackerOn = true;
+let cloudX1 = -120, cloudX2 = -200;
+let prevSolar = 33;
+let animFrame;
+const speedLabels = ['','very slow','slow','medium','fast','very fast'];
+
+// Init chart data
+for(let i=0;i<MAXPTS;i++){solarData.push(33);bessData.push(0);netData.push(33);}
+
+// Canvas setup
+const canvas = document.getElementById('chart');
+const ctx = canvas.getContext('2d');
+function resizeCanvas(){
+  canvas.width = canvas.offsetWidth * window.devicePixelRatio;
+  canvas.height = canvas.offsetHeight * window.devicePixelRatio;
+  ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+}
+window.addEventListener('resize', resizeCanvas);
+resizeCanvas();
+
+function getCloudSpeed(){return parseInt(document.getElementById('cloud-speed').value);}
+function getRampLimit(){return parseInt(document.getElementById('ramp-limit').value);}
+
+document.getElementById('cloud-speed').oninput = function(){
+  document.getElementById('cloud-speed-val').textContent = speedLabels[this.value];
+};
+document.getElementById('ramp-limit').oninput = function(){
+  document.getElementById('ramp-limit-val').textContent = this.value + ' MW/min';
+};
+
+function toggleBESS(){
+  bessOn = !bessOn;
+  const btn = document.getElementById('bess-btn');
+  const pill = document.getElementById('bess-pill');
+  const card = document.getElementById('bess-card');
+  btn.className = 'toggle-btn' + (bessOn?' on':'');
+  pill.textContent = bessOn?'ON':'OFF';
+  card.className = 'ctrl-card' + (bessOn?' active':'');
+}
+
+function toggleTracker(){
+  trackerOn = !trackerOn;
+  const btn = document.getElementById('tracker-btn');
+  const pill = document.getElementById('tracker-pill');
+  btn.className = 'toggle-btn' + (trackerOn?' on':'');
+  pill.textContent = trackerOn?'ON':'OFF';
+}
+
+function getSolarOutput(){
+  const speed = getCloudSpeed();
+  const W = canvas.offsetWidth || 600;
+  const sunX = 83; // sun center px approx
+  const cover = isSunCovered();
+  const base = cover ? (trackerOn ? 14 : 10) : 33;
+  // add small random noise
+  const noise = (Math.random()-0.5)*(trackerOn?0.6:1.2);
+  return Math.max(0, Math.min(33, base + noise));
+}
+
+function isSunCovered(){
+  // sun is at left:60px, cloud1 covers sun when cloudX1 between ~30 and ~150
+  return (cloudX1 > 20 && cloudX1 < 160);
+}
+
+function drawChart(){
+  const W = canvas.offsetWidth;
+  const H = canvas.offsetHeight;
+  ctx.clearRect(0,0,W,H);
+
+  const pad = {l:40,r:12,t:14,b:28};
+  const cW = W - pad.l - pad.r;
+  const cH = H - pad.t - pad.b;
+  const maxMW = 36, minMW = 0;
+
+  function yPos(v){ return pad.t + cH - ((v-minMW)/(maxMW-minMW))*cH; }
+  function xPos(i){ return pad.l + (i/(MAXPTS-1))*cW; }
+
+  // Grid lines
+  ctx.strokeStyle='rgba(0,0,0,0.06)';ctx.lineWidth=0.5;
+  [0,8,16,24,33].forEach(v=>{
+    ctx.beginPath();ctx.moveTo(pad.l,yPos(v));ctx.lineTo(pad.l+cW,yPos(v));ctx.stroke();
+    ctx.fillStyle='#888';ctx.font='10px IBM Plex Mono,monospace';
+    ctx.textAlign='right';ctx.fillText(v+'MW',pad.l-4,yPos(v)+3.5);
+  });
+
+  // Ramp-rate limit band (visual indicator)
+  const rl = getRampLimit();
+  ctx.strokeStyle='#E24B4A';ctx.lineWidth=1.2;ctx.setLineDash([5,4]);
+  const limitMW = Math.max(0,33-rl*0.8);
+  ctx.beginPath();ctx.moveTo(pad.l,yPos(limitMW));ctx.lineTo(pad.l+cW,yPos(limitMW));ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle='rgba(226,75,74,0.07)';
+  ctx.fillRect(pad.l,pad.t,cW,yPos(limitMW)-pad.t);
+
+  // BESS line (green)
+  if(bessOn){
+    ctx.strokeStyle='#1D9E75';ctx.lineWidth=2;ctx.beginPath();
+    bessData.forEach((v,i)=>{
+      const x=xPos(i),y=yPos(Math.max(0,v));
+      i===0?ctx.moveTo(x,y):ctx.lineTo(x,y);
+    });ctx.stroke();
+  }
+
+  // Net to grid line (blue dashed)
+  ctx.strokeStyle='#185FA5';ctx.lineWidth=1.5;ctx.setLineDash([6,3]);ctx.beginPath();
+  netData.forEach((v,i)=>{
+    const x=xPos(i),y=yPos(Math.max(0,Math.min(35,v)));
+    i===0?ctx.moveTo(x,y):ctx.lineTo(x,y);
+  });ctx.stroke();ctx.setLineDash([]);
+
+  // Solar line (amber)
+  ctx.strokeStyle='#EF9F27';ctx.lineWidth=2.5;ctx.beginPath();
+  solarData.forEach((v,i)=>{
+    const x=xPos(i),y=yPos(Math.max(0,v));
+    i===0?ctx.moveTo(x,y):ctx.lineTo(x,y);
+  });ctx.stroke();
+
+  // X axis label
+  ctx.fillStyle='#888';ctx.font='10px IBM Plex Mono,monospace';ctx.textAlign='center';
+  ctx.fillText('← time →',pad.l+cW/2,H-4);
+}
+
+function updateClouds(){
+  const speed = getCloudSpeed();
+  const px = [0.4,0.7,1.1,1.6,2.2][speed-1];
+  cloudX1 += px;
+  cloudX2 += px*0.7;
+  const sceneW = document.getElementById('sky').offsetWidth || 600;
+  if(cloudX1 > sceneW+150){ cloudX1 = -140; }
+  if(cloudX2 > sceneW+100){ cloudX2 = -180; }
+  document.getElementById('cloud1').style.left = cloudX1+'px';
+  document.getElementById('cloud2').style.left = cloudX2+'px';
+
+  // Sun cover opacity
+  const covered = isSunCovered();
+  document.getElementById('sun-cover').style.opacity = covered ? '1' : '0';
+
+  // Panel dimming
+  ['p1','p2','p3','p4','p5','p6'].forEach(id=>{
+    document.getElementById(id).classList.toggle('dimmed', covered);
+  });
+}
+
+let rampViolation = false;
+
+function tick(){
+  updateClouds();
+
+  const solar = getSolarOutput();
+  const ramp  = Math.abs(solar - prevSolar) * 60; // approx MW/min
+  const rl    = getRampLimit();
+
+  let bess = 0;
+  if(bessOn){
+    const deficit = 33 - solar;
+    bess = Math.min(20, Math.max(0, deficit * 0.85));
+  }
+  const net = solar + bess;
+
+  solarData.push(solar); if(solarData.length>MAXPTS) solarData.shift();
+  bessData.push(bess);   if(bessData.length>MAXPTS)  bessData.shift();
+  netData.push(net);     if(netData.length>MAXPTS)    netData.shift();
+
+  // Stats
+  const effectiveRamp = bessOn ? Math.abs(net - (netData[netData.length-2]||net))*60 : ramp;
+  rampViolation = effectiveRamp > rl && Math.abs(33-solar)>2;
+
+  document.getElementById('stat-solar').textContent = solar.toFixed(1)+' MW';
+  document.getElementById('stat-solar').className   = 'stat-val'+(solar<20?' warn':' ok');
+  document.getElementById('stat-bess').textContent  = bess.toFixed(1)+' MW';
+  document.getElementById('stat-bess').className    = 'stat-val'+(bess>0?' ok':'');
+  document.getElementById('stat-net').textContent   = net.toFixed(1)+' MW';
+  document.getElementById('stat-net').className     = 'stat-val'+(net<25?' warn':' ok');
+
+  const banner = document.getElementById('violation-banner');
+  const dot    = document.getElementById('violation-dot');
+  const vtxt   = document.getElementById('violation-text');
+  if(rampViolation){
+    banner.className='violation-banner warn';
+    dot.className='blink-dot warn';
+    vtxt.textContent='⚠ Ramp rate ~'+effectiveRamp.toFixed(0)+' MW/min exceeds WEL limit of '+rl+' MW/min — relay risk!';
+  } else {
+    banner.className='violation-banner ok';
+    dot.className='blink-dot ok';
+    vtxt.textContent='✓ Ramp rate within WEL limit ('+rl+' MW/min) — grid stable';
+  }
+
+  prevSolar = solar;
+  drawChart();
+  animFrame = requestAnimationFrame(()=>setTimeout(tick,80));
+}
+
+// Start
+document.getElementById('tracker-btn').className='toggle-btn on';
+tick();
+</script>
+</body>
+</html>
